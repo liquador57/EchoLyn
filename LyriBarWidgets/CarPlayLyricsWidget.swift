@@ -11,6 +11,7 @@ struct LyricsWidgetEntry: TimelineEntry {
     let isPlaying: Bool
     let progress: Double
     let hasTrack: Bool
+    let style: LyricStyleSettings
 }
 
 struct CarPlayLyricsProvider: TimelineProvider {
@@ -24,7 +25,8 @@ struct CarPlayLyricsProvider: TimelineProvider {
             nextLine: "CarPlay & StandBy ready",
             isPlaying: true,
             progress: 0.42,
-            hasTrack: true
+            hasTrack: true,
+            style: SharedLyricsStore.shared.loadStyle()
         )
     }
 
@@ -80,7 +82,8 @@ struct CarPlayLyricsProvider: TimelineProvider {
                 nextLine: "",
                 isPlaying: false,
                 progress: 0,
-                hasTrack: false
+                hasTrack: false,
+                style: snapshot.style
             )
         }
 
@@ -89,7 +92,6 @@ struct CarPlayLyricsProvider: TimelineProvider {
 
         let surrounding: (previous: String, current: String, next: String)
         if !snapshot.lines.isEmpty {
-            // Slight +0.02s nudge ensures exact-boundary scheduled entries resolve to the newly active line.
             surrounding = LRCParser.surroundingLines(in: snapshot.lines, at: pos + 0.02)
         } else {
             surrounding = ("", snapshot.statusMessage ?? "No synced lyrics", "")
@@ -104,7 +106,8 @@ struct CarPlayLyricsProvider: TimelineProvider {
             nextLine: surrounding.next,
             isPlaying: track.isPlaying,
             progress: normalized,
-            hasTrack: true
+            hasTrack: true,
+            style: snapshot.style
         )
     }
 }
@@ -115,15 +118,17 @@ struct CarPlayLyricsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var renderingMode
 
-    private let spotifyGreen = Color(red: 0.114, green: 0.725, blue: 0.329)
+    private var style: LyricStyleSettings { entry.style }
+    private var accent: Color { style.accentColor.swiftUIColor }
+    private var activeColor: Color { style.activeTextColor.swiftUIColor }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 8) {
+        VStack(alignment: style.alignment.horizontalAlignment, spacing: family == .systemSmall ? 6 : 8) {
             // Track header
             HStack(spacing: 5) {
                 Image(systemName: entry.isPlaying ? "waveform" : "music.note")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(renderingMode == .fullColor ? spotifyGreen : .primary)
+                    .foregroundStyle(renderingMode == .fullColor ? accent : .primary)
                     .widgetAccentable()
 
                 Text(entry.trackName)
@@ -146,30 +151,46 @@ struct CarPlayLyricsWidgetView: View {
 
             Spacer(minLength: 0)
 
-            // Synced lyrics lines
-            VStack(alignment: .leading, spacing: family == .systemSmall ? 3 : 4) {
-                if family == .systemMedium && !entry.previousLine.isEmpty {
+            // Synced lyrics lines with smooth transition between scheduled timeline entries
+            VStack(alignment: style.alignment.horizontalAlignment, spacing: family == .systemSmall ? 3 : 4) {
+                if family == .systemMedium && style.showPreviousLine && !entry.previousLine.isEmpty {
                     Text(entry.previousLine)
-                        .font(.caption)
+                        .id("cw-prev-\(entry.previousLine)")
+                        .font(style.secondaryFont(baseSize: 12))
                         .opacity(0.45)
+                        .multilineTextAlignment(style.alignment.textAlignment)
                         .lineLimit(1)
+                        .transition(style.transition.swiftUITransition)
                 }
 
                 Text(entry.currentLine)
-                    .font(family == .systemSmall ? .subheadline.weight(.bold) : .headline.weight(.bold))
+                    .id("cw-curr-\(entry.currentLine)")
+                    .font(style.activeFont(baseSize: family == .systemSmall ? 15 : 17))
+                    .foregroundStyle(renderingMode == .fullColor ? activeColor : .primary)
+                    .shadow(
+                        color: (renderingMode == .fullColor && style.activeGlowEnabled) ? accent.opacity(0.45) : .clear,
+                        radius: 8
+                    )
+                    .multilineTextAlignment(style.alignment.textAlignment)
                     .lineLimit(family == .systemSmall ? 3 : 2)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.78)
+                    .contentTransition(.opacity)
+                    .transition(style.transition.swiftUITransition)
                     .widgetAccentable()
 
-                if !entry.nextLine.isEmpty {
+                if style.showNextLine && !entry.nextLine.isEmpty {
                     Text(entry.nextLine)
-                        .font(family == .systemSmall ? .caption2 : .caption)
+                        .id("cw-next-\(entry.nextLine)")
+                        .font(style.secondaryFont(baseSize: family == .systemSmall ? 11 : 12))
                         .opacity(0.65)
+                        .multilineTextAlignment(style.alignment.textAlignment)
                         .lineLimit(1)
+                        .transition(style.transition.swiftUITransition)
                 }
             }
             .foregroundStyle(renderingMode == .fullColor ? .white : .primary)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: style.alignment.frameAlignment)
+            .clipped()
 
             Spacer(minLength: 0)
 
@@ -180,7 +201,7 @@ struct CarPlayLyricsWidgetView: View {
                         Capsule()
                             .fill(renderingMode == .fullColor ? Color.white.opacity(0.18) : Color.primary.opacity(0.2))
                         Capsule()
-                            .fill(renderingMode == .fullColor ? spotifyGreen : Color.primary)
+                            .fill(renderingMode == .fullColor ? accent : Color.primary)
                             .frame(width: max(0, geo.size.width * min(max(entry.progress, 0), 1)))
                             .widgetAccentable()
                     }
@@ -191,11 +212,19 @@ struct CarPlayLyricsWidgetView: View {
         .padding(family == .systemSmall ? 12 : 14)
         .containerBackground(for: .widget) {
             if renderingMode == .fullColor {
-                LinearGradient(
-                    colors: [Color(red: 0.08, green: 0.10, blue: 0.13), Color(red: 0.03, green: 0.04, blue: 0.06)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                ZStack {
+                    LinearGradient(
+                        colors: [Color(red: 0.08, green: 0.10, blue: 0.13), Color(red: 0.03, green: 0.04, blue: 0.06)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    RadialGradient(
+                        colors: [accent.opacity(0.20), Color.clear],
+                        center: .topLeading,
+                        startRadius: 5,
+                        endRadius: 180
+                    )
+                }
             } else {
                 Color.clear
             }

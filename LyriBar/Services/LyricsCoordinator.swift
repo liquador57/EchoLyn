@@ -19,6 +19,15 @@ final class LyricsCoordinator: ObservableObject {
     @Published private(set) var statusMessage: String = "Ready to sync"
     @Published var errorMessage: String?
 
+    @Published var style: LyricStyleSettings {
+        didSet {
+            guard style != oldValue else { return }
+            SharedLyricsStore.shared.saveStyle(style)
+            refreshLocalLineAndLiveActivity(forceActivityUpdate: true)
+            persistSharedSnapshot(reloadWidget: true)
+        }
+    }
+
     @Published var isBackgroundKeepAliveEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isBackgroundKeepAliveEnabled, forKey: Self.keepAliveDefaultsKey)
@@ -59,6 +68,7 @@ final class LyricsCoordinator: ObservableObject {
 
     init(authManager: SpotifyAuthManager) {
         self.authManager = authManager
+        self.style = SharedLyricsStore.shared.loadStyle()
 
         if UserDefaults.standard.object(forKey: Self.keepAliveDefaultsKey) != nil {
             self.isBackgroundKeepAliveEnabled = UserDefaults.standard.bool(forKey: Self.keepAliveDefaultsKey)
@@ -69,7 +79,6 @@ final class LyricsCoordinator: ObservableObject {
         let storedOffset = UserDefaults.standard.double(forKey: Self.offsetDefaultsKey)
         self.syncOffset = min(max(storedOffset, -2.0), 2.0)
 
-        // Check if an active Live Activity survived a previous app session
         if let active = Activity<LyricsActivityAttributes>.activities.first(where: { $0.activityState == .active }) {
             self.liveActivity = active
             self.isLiveActivityActive = true
@@ -137,6 +146,10 @@ final class LyricsCoordinator: ObservableObject {
 
     func resetOffset() {
         syncOffset = 0
+    }
+
+    func resetStyle() {
+        style = .default
     }
 
     // MARK: - Polling & Local Sync Loops
@@ -231,7 +244,6 @@ final class LyricsCoordinator: ObservableObject {
             statusMessage = "Fetching lyrics..."
 
             let result = await lrcLibService.fetchLyrics(for: track)
-            // Re-read latest track state in case play/pause or track changed during the lyrics request
             guard let latest = currentTrack, latest.id == track.id else { return }
 
             switch result {
@@ -256,7 +268,6 @@ final class LyricsCoordinator: ObservableObject {
                 isInstrumental = false
                 statusMessage = "No synced lyrics found"
             case .networkError:
-                // Allow retry on next 4-second Spotify poll
                 lastFetchedTrackID = nil
                 lyrics = []
                 plainLyrics = nil
@@ -275,7 +286,6 @@ final class LyricsCoordinator: ObservableObject {
     // MARK: - Local Line Sync & ActivityKit
 
     private func refreshLocalLineAndLiveActivity(forceActivityUpdate: Bool) {
-        // Detect if user swiped away / dismissed the Live Activity
         if let activity = liveActivity, activity.activityState != .active {
             liveActivity = nil
             isLiveActivityActive = false
@@ -289,7 +299,8 @@ final class LyricsCoordinator: ObservableObject {
                 currentLine: statusMessage,
                 nextLine: "Play a song on Spotify",
                 isPlaying: false,
-                progress: 0
+                progress: 0,
+                style: style
             )
             pushLiveActivityUpdateIfNeeded(state: idleState, force: forceActivityUpdate)
             return
@@ -322,7 +333,8 @@ final class LyricsCoordinator: ObservableObject {
             currentLine: surrounding.current,
             nextLine: surrounding.next,
             isPlaying: track.isPlaying,
-            progress: normalized
+            progress: normalized,
+            style: style
         )
 
         let periodicProgressDue = Date().timeIntervalSince(lastActivityUpdateDate) >= 3.0
@@ -352,7 +364,8 @@ final class LyricsCoordinator: ObservableObject {
             currentLine: "Connecting to Spotify...",
             nextLine: "",
             isPlaying: currentTrack?.isPlaying ?? false,
-            progress: 0
+            progress: 0,
+            style: style
         )
 
         do {
@@ -375,7 +388,6 @@ final class LyricsCoordinator: ObservableObject {
         guard isSyncing else { return }
 
         if liveActivity == nil || liveActivity?.activityState != .active {
-            // Re-check if user enabled Live Activities in Settings while syncing
             if ActivityAuthorizationInfo().areActivitiesEnabled {
                 startOrReuseLiveActivity()
             } else {
@@ -390,7 +402,6 @@ final class LyricsCoordinator: ObservableObject {
         lastSentState = state
         lastActivityUpdateDate = Date()
 
-        // Longer stale window when paused so red lights/stops don't mark the Live Activity stale
         let staleInterval: TimeInterval = state.isPlaying ? 60 : 900
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(staleInterval))
         Task {
@@ -406,7 +417,8 @@ final class LyricsCoordinator: ObservableObject {
             currentLine: "Sync stopped",
             nextLine: "",
             isPlaying: false,
-            progress: 0
+            progress: 0,
+            style: style
         )
         let finalContent = ActivityContent(state: finalState, staleDate: nil)
 
@@ -427,7 +439,8 @@ final class LyricsCoordinator: ObservableObject {
             lines: lyrics,
             syncOffset: syncOffset,
             updatedAt: Date(),
-            statusMessage: isSyncing ? statusMessage : "Sync paused — open LyriBar"
+            statusMessage: isSyncing ? statusMessage : "Sync paused — open LyriBar",
+            style: style
         )
         SharedLyricsStore.shared.save(snapshot, reloadWidget: reloadWidget)
     }

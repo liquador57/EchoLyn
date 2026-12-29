@@ -10,6 +10,7 @@ struct LyricsActivityAttributes: ActivityAttributes {
         var nextLine: String
         var isPlaying: Bool
         var progress: Double
+        var style: LyricStyleSettings = .default
     }
 
     var sessionID: String
