@@ -1,0 +1,47 @@
+name: Build EchoLyn IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned Release archive
+        run: |
+          xcodebuild archive \
+            -project EchoLyn.xcodeproj \
+            -scheme EchoLyn \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/EchoLyn.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package EchoLyn.ipa
+        run: |
+          mkdir -p build/Payload
+          cp -R build/EchoLyn.xcarchive/Products/Applications/EchoLyn.app build/Payload/
+          cd build
+          zip -r -y ../EchoLyn.ipa Payload
+          ls -lh ../EchoLyn.ipa
+
+      - name: Upload EchoLyn.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EchoLyn-IPA
+          path: EchoLyn.ipa
+          if-no-files-found: error
