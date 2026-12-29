@@ -35,7 +35,7 @@ struct ContentView: View {
                         Image(systemName: "waveform.circle.fill")
                             .foregroundStyle(spotifyGreen)
                             .font(.title3)
-                        Text("EchoLyn")
+                        Text("LyriBar")
                             .font(.headline.weight(.bold))
                             .foregroundStyle(.white)
                     }

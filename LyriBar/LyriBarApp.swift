@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct EchoLynApp: App {
+struct LyriBarApp: App {
     @StateObject private var authManager: SpotifyAuthManager
     @StateObject private var coordinator: LyricsCoordinator
 

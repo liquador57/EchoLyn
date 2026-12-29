@@ -1,4 +1,4 @@
-name: Build EchoLyn IPA
+name: Build LyriBar IPA
 
 on:
   push:
@@ -22,26 +22,26 @@ jobs:
       - name: Build unsigned Release archive
         run: |
           xcodebuild archive \
-            -project EchoLyn.xcodeproj \
-            -scheme EchoLyn \
+            -project LyriBar.xcodeproj \
+            -scheme LyriBar \
             -configuration Release \
             -sdk iphoneos \
-            -archivePath build/EchoLyn.xcarchive \
+            -archivePath build/LyriBar.xcarchive \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Package EchoLyn.ipa
+      - name: Package LyriBar.ipa
         run: |
           mkdir -p build/Payload
-          cp -R build/EchoLyn.xcarchive/Products/Applications/EchoLyn.app build/Payload/
+          cp -R build/LyriBar.xcarchive/Products/Applications/LyriBar.app build/Payload/
           cd build
-          zip -r -y ../EchoLyn.ipa Payload
-          ls -lh ../EchoLyn.ipa
+          zip -r -y ../LyriBar.ipa Payload
+          ls -lh ../LyriBar.ipa
 
-      - name: Upload EchoLyn.ipa artifact
+      - name: Upload LyriBar.ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EchoLyn-IPA
-          path: EchoLyn.ipa
+          name: LyriBar-IPA
+          path: LyriBar.ipa
           if-no-files-found: error

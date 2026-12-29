@@ -32,10 +32,11 @@ final class SpotifyPlaybackService {
 
     private struct TrackItem: Decodable {
         let id: String?
-        let name: String
-        let duration_ms: Int
-        let artists: [Artist]
+        let name: String?
+        let duration_ms: Int?
+        let artists: [Artist]?
         let album: Album?
+        let show: Show?
     }
 
     private struct Artist: Decodable {
@@ -43,8 +44,12 @@ final class SpotifyPlaybackService {
     }
 
     private struct Album: Decodable {
-        let name: String
+        let name: String?
         let images: [AlbumImage]?
+    }
+
+    private struct Show: Decodable {
+        let name: String?
     }
 
     private struct AlbumImage: Decodable {
@@ -54,6 +59,7 @@ final class SpotifyPlaybackService {
     }
 
     /// Fetches the user's currently playing Spotify track with half-RTT timestamp compensation.
+    /// Gracefully ignores ads and podcast episodes instead of throwing a JSON decode error.
     func fetchCurrentlyPlaying(accessToken: String) async throws -> TrackInfo? {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "GET"
@@ -86,21 +92,30 @@ final class SpotifyPlaybackService {
         guard !data.isEmpty else { return nil }
 
         let decoded = try JSONDecoder().decode(CurrentlyPlayingResponse.self, from: data)
-        guard let item = decoded.item else { return nil }
+
+        // Ignore ad breaks and podcast episodes (no music lyrics available)
+        if let playingType = decoded.currently_playing_type, playingType != "track" {
+            return nil
+        }
+
+        guard let item = decoded.item,
+              let trackName = item.name, !trackName.isEmpty else {
+            return nil
+        }
 
         // Half-RTT compensation estimates the local wall-clock time when Spotify measured progress_ms.
         let rtt = requestEnd.timeIntervalSince(requestStart)
         let syncedAt = requestStart.addingTimeInterval(rtt / 2.0)
 
-        let artistNames = item.artists.map(\.name).joined(separator: ", ")
-        let trackID = item.id ?? "\(item.name)-\(artistNames)"
+        let artistNames = (item.artists ?? []).map(\.name).joined(separator: ", ")
+        let trackID = item.id ?? "\(trackName)-\(artistNames)"
 
         return TrackInfo(
             id: trackID,
-            name: item.name,
-            artist: artistNames.isEmpty ? "Unknown Artist" : artistNames,
+            name: trackName,
+            artist: artistNames.isEmpty ? (item.show?.name ?? "Unknown Artist") : artistNames,
             album: item.album?.name ?? "",
-            duration: TimeInterval(item.duration_ms) / 1000.0,
+            duration: TimeInterval(item.duration_ms ?? 0) / 1000.0,
             progress: TimeInterval(decoded.progress_ms ?? 0) / 1000.0,
             isPlaying: decoded.is_playing,
             syncedAt: syncedAt,

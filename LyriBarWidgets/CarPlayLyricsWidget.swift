@@ -17,7 +17,7 @@ struct CarPlayLyricsProvider: TimelineProvider {
     func placeholder(in context: Context) -> LyricsWidgetEntry {
         LyricsWidgetEntry(
             date: Date(),
-            trackName: "EchoLyn",
+            trackName: "LyriBar",
             artistName: "Spotify Lyrics",
             previousLine: "Synced in real time",
             currentLine: "Your live lyrics appear here",
@@ -63,18 +63,20 @@ struct CarPlayLyricsProvider: TimelineProvider {
         }
 
         let reloadInterval: TimeInterval = track.isPlaying ? 120 : 600
-        let nextReload = entries.last?.date.addingTimeInterval(15) ?? now.addingTimeInterval(reloadInterval)
-        completion(Timeline(entries: entries, policy: .after(min(nextReload, now.addingTimeInterval(reloadInterval)))))
+        let minReload = now.addingTimeInterval(15)
+        let lastEntryReload = entries.last?.date.addingTimeInterval(15) ?? now.addingTimeInterval(reloadInterval)
+        let boundedReload = max(minReload, min(lastEntryReload, now.addingTimeInterval(reloadInterval)))
+        completion(Timeline(entries: entries, policy: .after(boundedReload)))
     }
 
     private func makeEntry(from snapshot: SharedLyricsSnapshot, at date: Date) -> LyricsWidgetEntry {
         guard let track = snapshot.track else {
             return LyricsWidgetEntry(
                 date: date,
-                trackName: "EchoLyn",
+                trackName: "LyriBar",
                 artistName: "Not Playing",
                 previousLine: "",
-                currentLine: snapshot.statusMessage ?? "Open EchoLyn to sync",
+                currentLine: snapshot.statusMessage ?? "Open LyriBar to sync",
                 nextLine: "",
                 isPlaying: false,
                 progress: 0,
@@ -122,6 +124,7 @@ struct CarPlayLyricsWidgetView: View {
                 Image(systemName: entry.isPlaying ? "waveform" : "music.note")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(renderingMode == .fullColor ? spotifyGreen : .primary)
+                    .widgetAccentable()
 
                 Text(entry.trackName)
                     .font(.caption2.weight(.bold))
@@ -156,6 +159,7 @@ struct CarPlayLyricsWidgetView: View {
                     .font(family == .systemSmall ? .subheadline.weight(.bold) : .headline.weight(.bold))
                     .lineLimit(family == .systemSmall ? 3 : 2)
                     .minimumScaleFactor(0.8)
+                    .widgetAccentable()
 
                 if !entry.nextLine.isEmpty {
                     Text(entry.nextLine)
@@ -178,6 +182,7 @@ struct CarPlayLyricsWidgetView: View {
                         Capsule()
                             .fill(renderingMode == .fullColor ? spotifyGreen : Color.primary)
                             .frame(width: max(0, geo.size.width * min(max(entry.progress, 0), 1)))
+                            .widgetAccentable()
                     }
                 }
                 .frame(height: 3)
@@ -205,7 +210,7 @@ struct CarPlayLyricsWidget: Widget {
         StaticConfiguration(kind: kind, provider: CarPlayLyricsProvider()) { entry in
             CarPlayLyricsWidgetView(entry: entry)
         }
-        .configurationDisplayName("EchoLyn Lyrics")
+        .configurationDisplayName("LyriBar Lyrics")
         .description("Live synced Spotify lyrics for iOS 26 CarPlay, StandBy, and Home Screen.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()

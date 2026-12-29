@@ -30,7 +30,7 @@ struct LyricsLiveActivity: Widget {
 
                     Spacer(minLength: 4)
 
-                    Text("EchoLyn")
+                    Text("LyriBar")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(spotifyGreen.opacity(0.9))
                 }
