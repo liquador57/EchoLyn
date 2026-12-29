@@ -123,6 +123,9 @@ struct CarPlayLyricsWidgetView: View {
     private var activeColor: Color { style.activeTextColor.swiftUIColor }
 
     var body: some View {
+        let clampedScale = min(max(style.fontScale, 0.85), 1.25)
+        let clampedProgress = min(max(entry.progress, 0), 1)
+
         VStack(alignment: style.alignment.horizontalAlignment, spacing: family == .systemSmall ? 6 : 8) {
             // Track header
             HStack(spacing: 5) {
@@ -151,62 +154,50 @@ struct CarPlayLyricsWidgetView: View {
 
             Spacer(minLength: 0)
 
-            // Synced lyrics lines with smooth transition between scheduled timeline entries
+            // Synced lyrics lines with WidgetKit-safe smooth transitions
             VStack(alignment: style.alignment.horizontalAlignment, spacing: family == .systemSmall ? 3 : 4) {
                 if family == .systemMedium && style.showPreviousLine && !entry.previousLine.isEmpty {
                     Text(entry.previousLine)
-                        .id("cw-prev-\(entry.previousLine)")
-                        .font(style.secondaryFont(baseSize: 12))
+                        .font(.system(size: 12 * clampedScale, weight: .medium, design: style.fontDesign.swiftUIDesign))
                         .opacity(0.45)
                         .multilineTextAlignment(style.alignment.textAlignment)
                         .lineLimit(1)
-                        .transition(style.transition.swiftUITransition)
+                        .contentTransition(.opacity)
                 }
 
                 Text(entry.currentLine)
-                    .id("cw-curr-\(entry.currentLine)")
-                    .font(style.activeFont(baseSize: family == .systemSmall ? 15 : 17))
+                    .font(.system(size: (family == .systemSmall ? 15 : 17) * clampedScale, weight: style.fontWeight.swiftUIWeight, design: style.fontDesign.swiftUIDesign))
                     .foregroundStyle(renderingMode == .fullColor ? activeColor : .primary)
                     .shadow(
-                        color: (renderingMode == .fullColor && style.activeGlowEnabled) ? accent.opacity(0.45) : .clear,
-                        radius: 8
+                        color: (renderingMode == .fullColor && style.activeGlowEnabled) ? accent.opacity(0.40) : .clear,
+                        radius: 6
                     )
                     .multilineTextAlignment(style.alignment.textAlignment)
                     .lineLimit(family == .systemSmall ? 3 : 2)
                     .minimumScaleFactor(0.78)
                     .contentTransition(.opacity)
-                    .transition(style.transition.swiftUITransition)
                     .widgetAccentable()
 
                 if style.showNextLine && !entry.nextLine.isEmpty {
                     Text(entry.nextLine)
-                        .id("cw-next-\(entry.nextLine)")
-                        .font(style.secondaryFont(baseSize: family == .systemSmall ? 11 : 12))
+                        .font(.system(size: (family == .systemSmall ? 11 : 12) * clampedScale, weight: .medium, design: style.fontDesign.swiftUIDesign))
                         .opacity(0.65)
                         .multilineTextAlignment(style.alignment.textAlignment)
                         .lineLimit(1)
-                        .transition(style.transition.swiftUITransition)
+                        .contentTransition(.opacity)
                 }
             }
             .foregroundStyle(renderingMode == .fullColor ? .white : .primary)
             .frame(maxWidth: .infinity, alignment: style.alignment.frameAlignment)
-            .clipped()
 
             Spacer(minLength: 0)
 
-            // Progress bar
+            // Native ProgressView (avoids GeometryReader layout crashes in WidgetKit)
             if entry.hasTrack {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(renderingMode == .fullColor ? Color.white.opacity(0.18) : Color.primary.opacity(0.2))
-                        Capsule()
-                            .fill(renderingMode == .fullColor ? accent : Color.primary)
-                            .frame(width: max(0, geo.size.width * min(max(entry.progress, 0), 1)))
-                            .widgetAccentable()
-                    }
-                }
-                .frame(height: 3)
+                ProgressView(value: clampedProgress)
+                    .tint(renderingMode == .fullColor ? accent : .primary)
+                    .scaleEffect(x: 1, y: 0.75, anchor: .center)
+                    .widgetAccentable()
             }
         }
         .padding(family == .systemSmall ? 12 : 14)

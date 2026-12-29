@@ -8,20 +8,21 @@ struct LyricsLiveActivity: Widget {
             let style = context.state.style
             let accent = style.accentColor.swiftUIColor
             let activeColor = style.activeTextColor.swiftUIColor
+            // Keep Lock Screen banner safely within iOS's 160pt height limit
+            let clampedScale = min(max(style.fontScale, 0.85), 1.22)
+            let clampedProgress = min(max(context.state.progress, 0), 1)
 
             // Lock Screen, CarPlay Dashboard (iOS 26+), and Notification Center
-            VStack(alignment: style.alignment.horizontalAlignment, spacing: 8) {
+            VStack(alignment: style.alignment.horizontalAlignment, spacing: 7) {
                 HStack(spacing: 8) {
                     Image(systemName: context.state.isPlaying ? "waveform" : "pause.circle.fill")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(accent)
-                        .symbolEffect(.variableColor.iterative, isActive: context.state.isPlaying)
 
                     Text(context.state.trackName)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                        .contentTransition(.opacity)
 
                     Text("•")
                         .font(.caption)
@@ -31,7 +32,6 @@ struct LyricsLiveActivity: Widget {
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
-                        .contentTransition(.opacity)
 
                     Spacer(minLength: 4)
 
@@ -40,55 +40,40 @@ struct LyricsLiveActivity: Widget {
                         .foregroundStyle(accent.opacity(0.95))
                 }
 
-                VStack(alignment: style.alignment.horizontalAlignment, spacing: max(3, style.lineSpacing * 0.28)) {
+                VStack(alignment: style.alignment.horizontalAlignment, spacing: 3) {
                     if style.showPreviousLine && !context.state.previousLine.isEmpty {
                         Text(context.state.previousLine)
-                            .id("la-prev-\(context.state.previousLine)")
-                            .font(style.secondaryFont(baseSize: 12))
-                            .foregroundStyle(.white.opacity(0.40))
-                            .blur(radius: style.depthBlurEnabled ? 0.5 : 0)
+                            .font(.system(size: 12 * clampedScale, weight: .medium, design: style.fontDesign.swiftUIDesign))
+                            .foregroundStyle(.white.opacity(0.42))
                             .multilineTextAlignment(style.alignment.textAlignment)
                             .lineLimit(1)
-                            .transition(style.transition.swiftUITransition)
+                            .contentTransition(.opacity)
                     }
 
                     Text(context.state.currentLine)
-                        .id("la-curr-\(context.state.currentLine)")
-                        .font(style.activeFont(baseSize: 17))
+                        .font(.system(size: 17 * clampedScale, weight: style.fontWeight.swiftUIWeight, design: style.fontDesign.swiftUIDesign))
                         .foregroundStyle(activeColor)
-                        .shadow(color: style.activeGlowEnabled ? accent.opacity(0.48) : .clear, radius: 8)
+                        .shadow(color: style.activeGlowEnabled ? accent.opacity(0.45) : .clear, radius: 6)
                         .multilineTextAlignment(style.alignment.textAlignment)
                         .lineLimit(2)
                         .minimumScaleFactor(0.82)
                         .contentTransition(.opacity)
-                        .transition(style.transition.swiftUITransition)
 
                     if style.showNextLine && !context.state.nextLine.isEmpty {
                         Text(context.state.nextLine)
-                            .id("la-next-\(context.state.nextLine)")
-                            .font(style.secondaryFont(baseSize: 13))
+                            .font(.system(size: 13 * clampedScale, weight: .medium, design: style.fontDesign.swiftUIDesign))
                             .foregroundStyle(.white.opacity(0.62))
                             .multilineTextAlignment(style.alignment.textAlignment)
                             .lineLimit(1)
-                            .transition(style.transition.swiftUITransition)
+                            .contentTransition(.opacity)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: style.alignment.frameAlignment)
-                .clipped()
-                .animation(.spring(response: 0.46, dampingFraction: 0.84), value: context.state.currentLine)
 
-                GeometryReader { geo in
-                    let clamped = min(max(context.state.progress, 0), 1)
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(Color.white.opacity(0.16))
-                        Capsule()
-                            .fill(accent)
-                            .frame(width: max(0, geo.size.width * clamped))
-                            .animation(.easeInOut(duration: 0.45), value: clamped)
-                    }
-                }
-                .frame(height: 3.5)
+                // Use native ProgressView (never GeometryReader) to prevent Lock Screen layout crashes
+                ProgressView(value: clampedProgress)
+                    .tint(accent)
+                    .scaleEffect(x: 1, y: 0.85, anchor: .center)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -98,6 +83,8 @@ struct LyricsLiveActivity: Widget {
             let style = context.state.style
             let accent = style.accentColor.swiftUIColor
             let activeColor = style.activeTextColor.swiftUIColor
+            let clampedScale = min(max(style.fontScale, 0.85), 1.18)
+            let clampedProgress = min(max(context.state.progress, 0), 1)
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -105,7 +92,6 @@ struct LyricsLiveActivity: Widget {
                         Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
                             .foregroundStyle(accent)
                             .font(.caption)
-                            .symbolEffect(.variableColor.iterative, isActive: context.state.isPlaying)
                         Text(context.state.trackName)
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.white)
@@ -124,63 +110,52 @@ struct LyricsLiveActivity: Widget {
                     VStack(alignment: style.alignment.horizontalAlignment, spacing: 4) {
                         if style.showPreviousLine && !context.state.previousLine.isEmpty {
                             Text(context.state.previousLine)
-                                .id("di-prev-\(context.state.previousLine)")
-                                .font(style.secondaryFont(baseSize: 11))
-                                .foregroundStyle(.white.opacity(0.40))
+                                .font(.system(size: 11 * clampedScale, weight: .medium, design: style.fontDesign.swiftUIDesign))
+                                .foregroundStyle(.white.opacity(0.42))
                                 .lineLimit(1)
                                 .multilineTextAlignment(style.alignment.textAlignment)
-                                .transition(style.transition.swiftUITransition)
+                                .contentTransition(.opacity)
                         }
 
                         Text(context.state.currentLine)
-                            .id("di-curr-\(context.state.currentLine)")
-                            .font(style.activeFont(baseSize: 15))
+                            .font(.system(size: 15 * clampedScale, weight: style.fontWeight.swiftUIWeight, design: style.fontDesign.swiftUIDesign))
                             .foregroundStyle(activeColor)
-                            .shadow(color: style.activeGlowEnabled ? accent.opacity(0.45) : .clear, radius: 6)
+                            .shadow(color: style.activeGlowEnabled ? accent.opacity(0.40) : .clear, radius: 5)
                             .lineLimit(2)
                             .minimumScaleFactor(0.85)
                             .multilineTextAlignment(style.alignment.textAlignment)
                             .contentTransition(.opacity)
-                            .transition(style.transition.swiftUITransition)
 
                         if style.showNextLine && !context.state.nextLine.isEmpty {
                             Text(context.state.nextLine)
-                                .id("di-next-\(context.state.nextLine)")
-                                .font(style.secondaryFont(baseSize: 12))
+                                .font(.system(size: 12 * clampedScale, weight: .medium, design: style.fontDesign.swiftUIDesign))
                                 .foregroundStyle(.white.opacity(0.60))
                                 .lineLimit(1)
                                 .multilineTextAlignment(style.alignment.textAlignment)
-                                .transition(style.transition.swiftUITransition)
+                                .contentTransition(.opacity)
                         }
 
-                        ProgressView(value: min(max(context.state.progress, 0), 1))
+                        ProgressView(value: clampedProgress)
                             .tint(accent)
                             .padding(.top, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: style.alignment.frameAlignment)
-                    .clipped()
-                    .animation(.spring(response: 0.45, dampingFraction: 0.84), value: context.state.currentLine)
                 }
             } compactLeading: {
                 Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
                     .foregroundStyle(accent)
                     .font(.caption)
-                    .symbolEffect(.variableColor.iterative, isActive: context.state.isPlaying)
             } compactTrailing: {
                 Text(context.state.currentLine)
-                    .id("di-compact-\(context.state.currentLine)")
                     .font(.system(size: 11, weight: .semibold, design: style.fontDesign.swiftUIDesign))
                     .foregroundStyle(activeColor)
                     .lineLimit(1)
                     .frame(maxWidth: 110, alignment: .trailing)
                     .contentTransition(.opacity)
-                    .transition(style.transition.swiftUITransition)
-                    .clipped()
             } minimal: {
                 Image(systemName: "waveform")
                     .foregroundStyle(accent)
                     .font(.caption2)
-                    .symbolEffect(.variableColor.iterative, isActive: context.state.isPlaying)
             }
         }
     }
