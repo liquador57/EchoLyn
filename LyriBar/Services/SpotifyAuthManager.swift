@@ -10,6 +10,7 @@ enum SpotifyAuthError: LocalizedError {
     case missingAuthorizationCode
     case cancelled
     case tokenExchangeFailed(String)
+    case refreshTokenRevoked
     case notAuthenticated
 
     var errorDescription: String? {
@@ -24,6 +25,8 @@ enum SpotifyAuthError: LocalizedError {
             return "Spotify sign-in was cancelled."
         case .tokenExchangeFailed(let message):
             return "Spotify authentication failed: \(message)"
+        case .refreshTokenRevoked:
+            return "Spotify session expired. Please sign in again."
         case .notAuthenticated:
             return "Not signed in to Spotify."
         }
@@ -32,12 +35,12 @@ enum SpotifyAuthError: LocalizedError {
 
 @MainActor
 final class SpotifyAuthManager: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
-    static let redirectURI = "echolyn://callback"
-    static let callbackScheme = "echolyn"
+    static let redirectURI = "lyribar://callback"
+    static let callbackScheme = "lyribar"
     static let scopes = "user-read-currently-playing user-read-playback-state"
 
-    private static let clientIDDefaultsKey = "echolyn.spotify.clientID"
-    private static let keychainService = "com.echolyn.app.spotify"
+    private static let clientIDDefaultsKey = "lyribar.spotify.clientID"
+    private static let keychainService = "com.lyribar.app.spotify"
     private static let keychainAccount = "oauth.tokens.v1"
 
     @Published var clientID: String {
@@ -197,7 +200,11 @@ final class SpotifyAuthManager: NSObject, ObservableObject, ASWebAuthenticationP
 
         do {
             return try await task.value
+        } catch SpotifyAuthError.refreshTokenRevoked {
+            signOut()
+            throw SpotifyAuthError.refreshTokenRevoked
         } catch {
+            // Preserve tokens on transient network errors (e.g., driving through a tunnel)
             throw error
         }
     }
@@ -210,7 +217,9 @@ final class SpotifyAuthManager: NSObject, ObservableObject, ASWebAuthenticationP
                 url: url,
                 callbackURLScheme: Self.callbackScheme
             ) { [weak self] callbackURL, error in
-                self?.authSession = nil
+                Task { @MainActor in
+                    self?.authSession = nil
+                }
                 if let error = error as? ASWebAuthenticationSessionError,
                    error.code == .canceledLogin {
                     continuation.resume(throwing: SpotifyAuthError.cancelled)
@@ -280,6 +289,7 @@ final class SpotifyAuthManager: NSObject, ObservableObject, ASWebAuthenticationP
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.timeoutInterval = 10
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Self.formURLEncoded(params)
 
@@ -290,6 +300,9 @@ final class SpotifyAuthManager: NSObject, ObservableObject, ASWebAuthenticationP
 
         guard (200...299).contains(http.statusCode) else {
             if let errObj = try? JSONDecoder().decode(TokenErrorResponse.self, from: data) {
+                if errObj.error == "invalid_grant" && fallbackRefreshToken != nil {
+                    throw SpotifyAuthError.refreshTokenRevoked
+                }
                 let detail = errObj.error_description ?? errObj.error ?? "HTTP \(http.statusCode)"
                 throw SpotifyAuthError.tokenExchangeFailed(detail)
             }
@@ -325,8 +338,9 @@ final class SpotifyAuthManager: NSObject, ObservableObject, ASWebAuthenticationP
     }
 
     private static func formURLEncoded(_ params: [String: String]) -> Data? {
-        var allowed = CharacterSet.urlQueryAllowed
-        allowed.remove(charactersIn: "+&=")
+        // Strict RFC 3986 unreserved character set for application/x-www-form-urlencoded
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
         let encoded = params.map { key, value in
             let k = key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key
             let v = value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value

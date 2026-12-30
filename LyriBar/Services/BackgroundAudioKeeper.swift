@@ -6,22 +6,45 @@ import Foundation
 /// without interrupting or ducking Spotify playback.
 final class BackgroundAudioKeeper {
     private var player: AVAudioPlayer?
-    private var interruptionObserver: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private(set) var isRunning: Bool = false
 
     init() {
-        interruptionObserver = NotificationCenter.default.addObserver(
+        let center = NotificationCenter.default
+
+        observers.append(center.addObserver(
             forName: AVAudioSession.interruptionNotification,
             object: nil,
             queue: .main
         ) { [weak self] notification in
             self?.handleInterruption(notification)
-        }
+        })
+
+        // Resume silent loop after CarPlay connects/disconnects or Bluetooth route switches
+        observers.append(center.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.ensurePlayingIfActive()
+        })
+
+        // Rebuild audio player if iOS resets media services
+        observers.append(center.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.isRunning else { return }
+            self.player = nil
+            self.isRunning = false
+            self.start()
+        })
     }
 
     deinit {
         stop()
-        if let observer = interruptionObserver {
+        for observer in observers {
             NotificationCenter.default.removeObserver(observer)
         }
     }
@@ -65,6 +88,14 @@ final class BackgroundAudioKeeper {
         }
 
         if type == .ended {
+            ensurePlayingIfActive()
+        }
+    }
+
+    private func ensurePlayingIfActive() {
+        guard isRunning else { return }
+        if player?.isPlaying != true {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try? AVAudioSession.sharedInstance().setActive(true)
             player?.play()
         }

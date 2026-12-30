@@ -127,17 +127,17 @@ struct SetupView: View {
                     checklistRow(
                         number: "1",
                         title: "Enable Live Activities",
-                        detail: "Settings → Apps → EchoLyn → Live Activities ON (and Allow Frequent Updates)."
+                        detail: "Settings → Apps → LyriBar → Live Activities ON (and Allow Frequent Updates)."
                     )
                     checklistRow(
                         number: "2",
-                        title: "Enable CarPlay Live Activities",
-                        detail: "On CarPlay (iOS 26+), Live Activities appear automatically on the Dashboard while EchoLyn is syncing."
+                        title: "Allow Live Activities When Locked",
+                        detail: "Settings → Face ID & Passcode → Allow Access When Locked → Live Activities ON."
                     )
                     checklistRow(
                         number: "3",
                         title: "Add the CarPlay Lyrics Widget",
-                        detail: "iPhone Settings → General → CarPlay → [Your Car] → Widgets → Add EchoLyn."
+                        detail: "iPhone Settings → General → CarPlay → [Your Car] → Widgets → Add LyriBar Lyrics."
                     )
                     checklistRow(
                         number: "4",
@@ -150,9 +150,11 @@ struct SetupView: View {
                     HStack {
                         Text("Shared App Group")
                         Spacer()
-                        Text(SharedLyricsStore.shared.isUsingAppGroup ? "Active" : "Standard Fallback")
+                        Text(SharedLyricsStore.shared.isUsingAppGroup ? SharedLyricsStore.shared.activeAppGroupID : "Standard Fallback")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(SharedLyricsStore.shared.isUsingAppGroup ? spotifyGreen : .orange)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                     HStack {
                         Text("Lyrics Source")
@@ -163,7 +165,7 @@ struct SetupView: View {
                     }
                 }
             }
-            .navigationTitle("EchoLyn Setup")
+            .navigationTitle("LyriBar Setup")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

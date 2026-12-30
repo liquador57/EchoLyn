@@ -11,20 +11,22 @@ struct LyricsWidgetEntry: TimelineEntry {
     let isPlaying: Bool
     let progress: Double
     let hasTrack: Bool
+    let style: LyricStyleSettings
 }
 
 struct CarPlayLyricsProvider: TimelineProvider {
     func placeholder(in context: Context) -> LyricsWidgetEntry {
         LyricsWidgetEntry(
             date: Date(),
-            trackName: "EchoLyn",
+            trackName: "LyriBar",
             artistName: "Spotify Lyrics",
             previousLine: "Synced in real time",
             currentLine: "Your live lyrics appear here",
             nextLine: "CarPlay & StandBy ready",
             isPlaying: true,
             progress: 0.42,
-            hasTrack: true
+            hasTrack: true,
+            style: SharedLyricsStore.shared.loadStyle()
         )
     }
 
@@ -63,22 +65,25 @@ struct CarPlayLyricsProvider: TimelineProvider {
         }
 
         let reloadInterval: TimeInterval = track.isPlaying ? 120 : 600
-        let nextReload = entries.last?.date.addingTimeInterval(15) ?? now.addingTimeInterval(reloadInterval)
-        completion(Timeline(entries: entries, policy: .after(min(nextReload, now.addingTimeInterval(reloadInterval)))))
+        let minReload = now.addingTimeInterval(15)
+        let lastEntryReload = entries.last?.date.addingTimeInterval(15) ?? now.addingTimeInterval(reloadInterval)
+        let boundedReload = max(minReload, min(lastEntryReload, now.addingTimeInterval(reloadInterval)))
+        completion(Timeline(entries: entries, policy: .after(boundedReload)))
     }
 
     private func makeEntry(from snapshot: SharedLyricsSnapshot, at date: Date) -> LyricsWidgetEntry {
         guard let track = snapshot.track else {
             return LyricsWidgetEntry(
                 date: date,
-                trackName: "EchoLyn",
+                trackName: "LyriBar",
                 artistName: "Not Playing",
                 previousLine: "",
-                currentLine: snapshot.statusMessage ?? "Open EchoLyn to sync",
+                currentLine: snapshot.statusMessage ?? "Open LyriBar to sync",
                 nextLine: "",
                 isPlaying: false,
                 progress: 0,
-                hasTrack: false
+                hasTrack: false,
+                style: snapshot.style
             )
         }
 
@@ -87,7 +92,6 @@ struct CarPlayLyricsProvider: TimelineProvider {
 
         let surrounding: (previous: String, current: String, next: String)
         if !snapshot.lines.isEmpty {
-            // Slight +0.02s nudge ensures exact-boundary scheduled entries resolve to the newly active line.
             surrounding = LRCParser.surroundingLines(in: snapshot.lines, at: pos + 0.02)
         } else {
             surrounding = ("", snapshot.statusMessage ?? "No synced lyrics", "")
@@ -102,7 +106,8 @@ struct CarPlayLyricsProvider: TimelineProvider {
             nextLine: surrounding.next,
             isPlaying: track.isPlaying,
             progress: normalized,
-            hasTrack: true
+            hasTrack: true,
+            style: snapshot.style
         )
     }
 }
@@ -113,15 +118,21 @@ struct CarPlayLyricsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var renderingMode
 
-    private let spotifyGreen = Color(red: 0.114, green: 0.725, blue: 0.329)
+    private var style: LyricStyleSettings { entry.style }
+    private var accent: Color { style.accentColor.swiftUIColor }
+    private var activeColor: Color { style.activeTextColor.swiftUIColor }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 8) {
+        let clampedScale = min(max(style.fontScale, 0.85), 1.25)
+        let clampedProgress = min(max(entry.progress, 0), 1)
+
+        VStack(alignment: style.alignment.horizontalAlignment, spacing: family == .systemSmall ? 6 : 8) {
             // Track header
             HStack(spacing: 5) {
                 Image(systemName: entry.isPlaying ? "waveform" : "music.note")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(renderingMode == .fullColor ? spotifyGreen : .primary)
+                    .foregroundStyle(renderingMode == .fullColor ? accent : .primary)
+                    .widgetAccentable()
 
                 Text(entry.trackName)
                     .font(.caption2.weight(.bold))
@@ -143,54 +154,68 @@ struct CarPlayLyricsWidgetView: View {
 
             Spacer(minLength: 0)
 
-            // Synced lyrics lines
-            VStack(alignment: .leading, spacing: family == .systemSmall ? 3 : 4) {
-                if family == .systemMedium && !entry.previousLine.isEmpty {
+            // Synced lyrics lines with WidgetKit-safe smooth transitions
+            VStack(alignment: style.alignment.horizontalAlignment, spacing: family == .systemSmall ? 3 : 4) {
+                if family == .systemMedium && style.showPreviousLine && !entry.previousLine.isEmpty {
                     Text(entry.previousLine)
-                        .font(.caption)
+                        .font(.system(size: 12 * clampedScale, weight: .medium, design: style.fontDesign.swiftUIDesign))
                         .opacity(0.45)
+                        .multilineTextAlignment(style.alignment.textAlignment)
                         .lineLimit(1)
+                        .contentTransition(.opacity)
                 }
 
                 Text(entry.currentLine)
-                    .font(family == .systemSmall ? .subheadline.weight(.bold) : .headline.weight(.bold))
+                    .font(.system(size: (family == .systemSmall ? 15 : 17) * clampedScale, weight: style.fontWeight.swiftUIWeight, design: style.fontDesign.swiftUIDesign))
+                    .foregroundStyle(renderingMode == .fullColor ? activeColor : .primary)
+                    .shadow(
+                        color: (renderingMode == .fullColor && style.activeGlowEnabled) ? accent.opacity(0.40) : .clear,
+                        radius: 6
+                    )
+                    .multilineTextAlignment(style.alignment.textAlignment)
                     .lineLimit(family == .systemSmall ? 3 : 2)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.78)
+                    .contentTransition(.opacity)
+                    .widgetAccentable()
 
-                if !entry.nextLine.isEmpty {
+                if style.showNextLine && !entry.nextLine.isEmpty {
                     Text(entry.nextLine)
-                        .font(family == .systemSmall ? .caption2 : .caption)
+                        .font(.system(size: (family == .systemSmall ? 11 : 12) * clampedScale, weight: .medium, design: style.fontDesign.swiftUIDesign))
                         .opacity(0.65)
+                        .multilineTextAlignment(style.alignment.textAlignment)
                         .lineLimit(1)
+                        .contentTransition(.opacity)
                 }
             }
             .foregroundStyle(renderingMode == .fullColor ? .white : .primary)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: style.alignment.frameAlignment)
 
             Spacer(minLength: 0)
 
-            // Progress bar
+            // Native ProgressView (avoids GeometryReader layout crashes in WidgetKit)
             if entry.hasTrack {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(renderingMode == .fullColor ? Color.white.opacity(0.18) : Color.primary.opacity(0.2))
-                        Capsule()
-                            .fill(renderingMode == .fullColor ? spotifyGreen : Color.primary)
-                            .frame(width: max(0, geo.size.width * min(max(entry.progress, 0), 1)))
-                    }
-                }
-                .frame(height: 3)
+                ProgressView(value: clampedProgress)
+                    .tint(renderingMode == .fullColor ? accent : .primary)
+                    .scaleEffect(x: 1, y: 0.75, anchor: .center)
+                    .widgetAccentable()
             }
         }
         .padding(family == .systemSmall ? 12 : 14)
         .containerBackground(for: .widget) {
             if renderingMode == .fullColor {
-                LinearGradient(
-                    colors: [Color(red: 0.08, green: 0.10, blue: 0.13), Color(red: 0.03, green: 0.04, blue: 0.06)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                ZStack {
+                    LinearGradient(
+                        colors: [Color(red: 0.08, green: 0.10, blue: 0.13), Color(red: 0.03, green: 0.04, blue: 0.06)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    RadialGradient(
+                        colors: [accent.opacity(0.20), Color.clear],
+                        center: .topLeading,
+                        startRadius: 5,
+                        endRadius: 180
+                    )
+                }
             } else {
                 Color.clear
             }
@@ -205,7 +230,7 @@ struct CarPlayLyricsWidget: Widget {
         StaticConfiguration(kind: kind, provider: CarPlayLyricsProvider()) { entry in
             CarPlayLyricsWidgetView(entry: entry)
         }
-        .configurationDisplayName("EchoLyn Lyrics")
+        .configurationDisplayName("LyriBar Lyrics")
         .description("Live synced Spotify lyrics for iOS 26 CarPlay, StandBy, and Home Screen.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
